@@ -346,6 +346,10 @@ class FPAEngine:
         """
         Calculates the Differential Inelastic Mean Free Path (DIIMFP)
         and Total IMFP for a specific primary energy E0.
+
+        Integrates only over the intersection of the kinematic interval and
+        the tabulated momentum range. An empty intersection contributes zero.
+        The map must cover the required q range to avoid truncating the result.
         """
         if self.se_spl is None or self.pl_spl is None:
             raise ValueError("ELF maps not built! Call build_elf_maps() first.")
@@ -368,11 +372,24 @@ class FPAEngine:
         k  = np.sqrt(e0 * (2 + e0/c**2))
         kp = np.sqrt(emw * (2 + emw/c**2))
 
-        qminus = np.maximum(k - kp, 0.01) # Enforce a0^-1 minimum
+        qminus = np.maximum(k - kp, np.exp(self.qlog_grid[0]))
         qplus  = k + kp
 
         qm = np.log(qminus)
         qp = np.minimum(np.log(qplus), self.qlog_grid[-1]) # Clamp to max map grid
+
+        # At high losses, qminus can exceed the largest tabulated q. Passing
+        # this reversed interval to trapezoid integrates a positive ELF with
+        # negative weights. Only evaluate intervals with positive width.
+        ok_q = qp > qm
+        if not np.any(ok_q):
+            z = np.zeros_like(self.mat.eloss, dtype=float)
+            return z, z.copy(), z.copy()
+
+        loss_indices = np.flatnonzero(ok_w)[ok_q]
+        omega_ok = omega_ok[ok_q]
+        qm = qm[ok_q]
+        qp = qp[ok_q]
 
         t = (np.arange(nq) + 0.5) / nq
         qlog_mat = qm[:, None] + (qp - qm)[:, None] * t[None, :]
@@ -395,9 +412,9 @@ class FPAEngine:
         diimfp_pl = np.zeros_like(self.mat.eloss, dtype=float)
         diimfp_tot = np.zeros_like(self.mat.eloss, dtype=float)
 
-        diimfp_se[ok_w] = iimfp_se_ok / (h2ev * a0)
-        diimfp_pl[ok_w] = iimfp_pl_ok / (h2ev * a0)
-        diimfp_tot[ok_w] = iimfp_tot_ok / (h2ev * a0)
+        diimfp_se[loss_indices] = iimfp_se_ok / (h2ev * a0)
+        diimfp_pl[loss_indices] = iimfp_pl_ok / (h2ev * a0)
+        diimfp_tot[loss_indices] = iimfp_tot_ok / (h2ev * a0)
 
         return diimfp_tot, diimfp_pl, diimfp_se
 
