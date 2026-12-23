@@ -283,7 +283,7 @@ class FPAEngine:
         self.elf_se_map = None
         self.elf_pl_map = None
 
-    def build_elf_maps(self, qmax=45.0, qsplit=2.7, omega_pl_max=30000, n_log=260, chunk_pl=1024):
+    def build_elf_maps(self, qmax=55.0, qsplit=2.7, omega_pl_max=30000, n_log=260, chunk_pl=1024):
         """Builds the (omega, qlog) interpolators using parallel execution."""
         print(f"Building FPA ELF Maps ({self.backend}, float64)...")
         t0 = time.time()
